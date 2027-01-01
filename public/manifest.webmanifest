@@ -1,0 +1,19 @@
+{
+  "name": "Mes œufs — Le carnet du poulailler",
+  "short_name": "Mes œufs",
+  "description": "Relevés quotidiens et statistiques annuelles des œufs du jardin.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f3ec",
+  "theme_color": "#214d3b",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

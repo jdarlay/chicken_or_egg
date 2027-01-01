@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#214d3b">
+    <meta name="description" content="Le carnet local de la ponte de vos poules.">
+    <title>Mes œufs — Le carnet du poulailler</title>
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="/styles.css">
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Aller au contenu</a>
+
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand">
+          <img src="/icon.svg" alt="" width="52" height="52">
+          <div>
+            <p class="eyebrow">Le carnet du poulailler</p>
+            <h1>Mes œufs</h1>
+          </div>
+        </div>
+        <span id="connection-status" class="status-badge" data-state="loading" role="status">Connexion…</span>
+      </div>
+    </header>
+
+    <nav class="app-nav" aria-label="Navigation principale">
+      <div class="nav-inner" role="tablist" aria-label="Sections de l’application">
+        <button id="tab-entry" class="nav-button" type="button" role="tab" aria-selected="true" aria-controls="panel-entry" data-tab="entry">
+          <span aria-hidden="true">✍️</span> Relevés
+        </button>
+        <button id="tab-hens" class="nav-button" type="button" role="tab" aria-selected="false" aria-controls="panel-hens" data-tab="hens" tabindex="-1">
+          <span aria-hidden="true">🐔</span> Poules
+        </button>
+        <button id="tab-stats" class="nav-button" type="button" role="tab" aria-selected="false" aria-controls="panel-stats" data-tab="stats" tabindex="-1">
+          <span aria-hidden="true">📊</span> Statistiques
+        </button>
+      </div>
+    </nav>
+
+    <main id="main" class="container">
+      <section id="panel-entry" role="tabpanel" aria-labelledby="tab-entry">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Chaque œuf compte</p>
+            <h2>Relevé quotidien</h2>
+          </div>
+        </div>
+
+        <form id="entry-form" class="card entry-form" aria-busy="true">
+          <div class="field">
+            <label for="entry-date">Date du ramassage</label>
+            <input id="entry-date" name="date" type="date" required disabled>
+          </div>
+
+          <div class="entry-total-preview">
+            <span>Total de la journée</span>
+            <output id="entry-total" for="entry-date unassigned-count">0 œuf</output>
+          </div>
+
+          <fieldset class="count-field hen-counts-field">
+            <legend>Ponte par poule</legend>
+            <div id="hen-inputs" class="hen-inputs"></div>
+            <p class="field-help">Les poules archivées restent modifiables sur leurs anciens relevés.</p>
+          </fieldset>
+
+          <fieldset class="count-field unassigned-field">
+            <legend>Œufs non attribués</legend>
+            <div class="stepper">
+              <button id="decrease-unassigned" class="stepper-button" type="button" aria-label="Retirer un œuf non attribué" disabled>−</button>
+              <input id="unassigned-count" name="unassigned" type="number" inputmode="numeric" min="0" max="100000" step="1" value="0" required disabled>
+              <button id="increase-unassigned" class="stepper-button" type="button" aria-label="Ajouter un œuf non attribué" disabled>+</button>
+            </div>
+            <p class="field-help">À utiliser si vous ne savez pas quelle poule a pondu.</p>
+          </fieldset>
+
+          <p id="form-message" class="form-message" role="status" aria-live="polite"></p>
+          <div class="form-actions">
+            <button id="save-button" class="button button-primary" type="submit" disabled>
+              <span id="save-label">Enregistrer</span>
+            </button>
+            <button id="retry-button" class="button button-secondary" type="button" hidden>Réessayer</button>
+          </div>
+          <p id="form-hint" class="form-hint">Enregistrer une date déjà saisie remplace son ancien relevé.</p>
+        </form>
+
+        <div class="section-heading history-heading">
+          <div>
+            <p class="eyebrow">Votre historique</p>
+            <h2>Relevés enregistrés</h2>
+          </div>
+          <button id="export-button" class="button button-small button-secondary" type="button" disabled>Exporter CSV</button>
+        </div>
+
+        <div class="card history-card">
+          <p id="history-summary" class="history-summary">Chargement des relevés…</p>
+          <div id="history-list" class="history-list"></div>
+          <div id="history-empty" class="empty-state" hidden>
+            <span class="empty-icon" aria-hidden="true">🥚</span>
+            <h3>Aucun relevé pour le moment</h3>
+            <p>Ajoutez votre premier ramassage avec le formulaire ci-dessus.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel-hens" role="tabpanel" aria-labelledby="tab-hens" hidden>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Les pondeuses du jardin</p>
+            <h2>Mes poules</h2>
+          </div>
+        </div>
+
+        <form id="hen-form" class="card hen-add-form" aria-busy="true">
+          <div class="field">
+            <label for="hen-name">Ajouter une poule</label>
+            <input id="hen-name" name="hen-name" type="text" maxlength="40" autocomplete="off" placeholder="Ex. Noisette" required disabled>
+          </div>
+          <div class="form-actions">
+            <button id="add-hen-button" class="button button-primary" type="submit" disabled>Ajouter</button>
+            <button id="retry-hens-button" class="button button-secondary" type="button" hidden>Réessayer</button>
+          </div>
+          <p id="hen-form-message" class="form-message" role="status" aria-live="polite"></p>
+        </form>
+
+        <div id="hen-list" class="hen-list"></div>
+        <div id="hen-empty" class="card empty-state" hidden></div>
+        <p class="management-help">Renommez une poule sans perdre son historique. L’archivage la masque des nouveaux relevés, mais conserve ses statistiques.</p>
+      </section>
+
+      <section id="panel-stats" role="tabpanel" aria-labelledby="tab-stats" hidden>
+        <div class="section-heading stats-heading">
+          <div>
+            <p class="eyebrow">Vue d’ensemble</p>
+            <h2>Statistiques annuelles</h2>
+          </div>
+          <div class="field year-field">
+            <label for="year-select">Année</label>
+            <select id="year-select"></select>
+          </div>
+        </div>
+
+        <div id="stats-empty" class="card stats-empty" role="status" hidden></div>
+
+        <div class="stats-grid">
+          <article class="card stat-card stat-total">
+            <h3>Total de l’année</h3>
+            <strong id="stat-total">0</strong>
+            <span>œufs ramassés</span>
+          </article>
+          <article class="card stat-card">
+            <h3>Jours relevés</h3>
+            <strong id="stat-days">0</strong>
+            <span>jours avec une saisie</span>
+          </article>
+          <article class="card stat-card">
+            <h3>Moyenne</h3>
+            <strong id="stat-average">0</strong>
+            <span>œufs / jour relevé</span>
+          </article>
+          <article class="card stat-card">
+            <h3>Meilleur jour</h3>
+            <strong id="stat-best">—</strong>
+            <span id="stat-best-detail">Aucun relevé</span>
+          </article>
+        </div>
+
+        <div class="card hen-stats-card">
+          <div class="card-heading">
+            <h3>Statistiques par poule</h3>
+            <p>Moyennes calculées sur les jours où chaque poule a pondu.</p>
+          </div>
+          <div id="hen-stats-grid" class="hen-stats-grid"></div>
+        </div>
+
+        <div class="card monthly-card">
+          <div class="card-heading">
+            <h3>Répartition par mois</h3>
+            <p>Les mois sans saisie affichent un total de zéro.</p>
+          </div>
+          <div id="monthly-grid" class="monthly-grid"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>🔒 Données enregistrées uniquement sur cet ordinateur.</p>
+      <p>L’ordinateur et ce serveur doivent rester allumés pour y accéder.</p>
+    </footer>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    <noscript>
+      <div class="noscript">JavaScript doit être activé pour utiliser ce carnet.</div>
+    </noscript>
+  </body>
+</html>

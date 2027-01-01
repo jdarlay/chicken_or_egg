@@ -1,0 +1,14 @@
+{
+  "name": "chicken-or-egg",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Carnet local et mobile des œufs ramassés au jardin",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
