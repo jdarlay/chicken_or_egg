@@ -1,68 +1,64 @@
 # Mes œufs
 
-Application web locale et mobile pour noter la ponte quotidienne de chaque poule du jardin, puis consulter des statistiques annuelles globales et individuelles.
+Application web mobile pour noter la ponte de chaque poule et consulter des statistiques annuelles. Cette version est hébergée comme **site statique sur GitHub Pages** et enregistre les données dans **IndexedDB**, sur l’appareil utilisé.
+
+## Fonctionnement
+
+- site en ligne dans Safari ou un autre navigateur récent ;
+- **aucun serveur applicatif et aucune base distante** ;
+- **pas de mode hors ligne** : Internet est nécessaire pour charger ou recharger l’application, et aucun cache hors ligne n’est organisé ;
+- aucun *service worker* n’est installé ;
+- données liées au navigateur, à l’origine du site et à l’appareil ;
+- aucune synchronisation automatique entre plusieurs appareils ;
+- révisions et `BroadcastChannel` pour synchroniser les onglets du même navigateur et refuser les écritures basées sur un état obsolète.
 
 ## Fonctionnalités
 
-- trois poules initiales : **Wasabi**, **Ginger** et **Daysi** ;
-- ajout et renommage des poules, avec des identifiants stables qui conservent tout l’historique ;
-- archivage et réactivation : une poule archivée disparaît des nouveaux relevés, mais pas de ses anciennes statistiques ;
-- saisie d’un compteur par poule et par date, avec de gros boutons +/− adaptés au téléphone ;
-- catégorie **Non attribué** pour les œufs dont la pondeuse est inconnue ;
-- total quotidien calculé automatiquement et valeur `0` acceptée pour distinguer une journée sans œuf d’une journée non saisie ;
-- modification et suppression des relevés existants, avec le détail de la répartition dans l’historique ;
-- statistiques annuelles globales et par poule : total, jours de ponte, moyenne par jour de ponte et record ;
-- totaux mensuels et sélecteur d’année ;
-- export CSV avec une colonne par poule, le total et les œufs non attribués.
+- poules initiales **Wasabi**, **Ginger** et **Daysi** ;
+- ajout, renommage, archivage et réactivation des poules ;
+- compteur individuel par poule et catégorie **Non attribué** ;
+- total quotidien automatique, modification et suppression des relevés ;
+- statistiques globales et individuelles, totaux mensuels et sélecteur d’année ;
+- export CSV avec une colonne par poule ;
+- export et import d’une **sauvegarde JSON complète**.
 
-Aucune dépendance, aucun compte et aucun service cloud ne sont nécessaires. Node.js 20 ou plus récent suffit.
+## Publier sur GitHub Pages
 
-## Démarrer
+Le workflow `.github/workflows/pages.yml` publie uniquement le dossier `public/` lorsque la branche `main` est poussée. Il utilise les actions officielles GitHub Pages.
 
-Dans ce dossier :
+Dans le dépôt GitHub :
 
-```bash
-node server.js
-```
+1. ouvrir **Settings → Pages** ;
+2. dans **Build and deployment → Source**, choisir **GitHub Actions** ;
+3. commit et pousser les changements sur `main` ;
+4. ouvrir l’onglet **Actions** et vérifier le workflow **Publier GitHub Pages** ;
+5. ouvrir l’URL fournie dans le résumé du déploiement.
 
-Le serveur écoute par défaut sur le port `3000`, sur toutes les interfaces réseau. La console affiche notamment une adresse de cette forme :
+Si la branche principale porte un autre nom, adapter la liste `branches` du workflow. Pour un domaine personnalisé, le configurer dans **Settings → Pages** ; garder ensuite la même URL afin de conserver le même espace de stockage local.
 
-```text
-Réseau : http://192.168.1.20:3000
-```
+## Tester localement
 
-Sur le téléphone :
-
-1. le connecter au **même réseau Wi-Fi** que l’ordinateur ;
-2. ouvrir l’adresse « Réseau » affichée dans la console ;
-3. si nécessaire, autoriser le port TCP `3000` dans le pare-feu de l’ordinateur.
-
-L’adresse `localhost` sur le téléphone désignerait le téléphone lui-même : il faut bien utiliser l’adresse IP de l’ordinateur. Celle-ci peut aussi être trouvée avec `hostname -I` sous Linux. L’adresse IP peut changer : utiliser celle affichée au dernier démarrage.
-
-Pour utiliser un autre port :
+Les modules JavaScript doivent être servis en HTTP, pas ouverts avec `file://` :
 
 ```bash
-PORT=8080 node server.js
+python3 -m http.server 3000 --directory public
 ```
 
-## Données, migration et sauvegardes
+Puis ouvrir `http://localhost:3000`. Ce serveur local sert uniquement les fichiers statiques ; il n’enregistre aucune donnée.
 
-Les données sont conservées dans `data/entries.json`, au format JSON version 2 :
+## Sauvegardes et restauration
 
-- `hens` contient les identifiants, noms et statuts d’archivage des poules ;
-- `entries` contient les compteurs par identifiant de poule et les œufs non attribués pour chaque date.
+Dans l’historique :
 
-Les écritures sont sérialisées et le fichier est remplacé atomiquement. Au premier démarrage, le fichier est créé avec Wasabi, Ginger et Daysi.
+- **Sauvegarde JSON** télécharge ou partage un snapshot complet via les capacités du navigateur ;
+- **Importer JSON** permet de choisir un fichier, notamment dans iCloud Drive ;
+- **Exporter CSV** produit un tableau compatible avec les tableurs.
 
-Un ancien fichier version 1 est migré automatiquement : chaque ancien total devient des œufs **Non attribués**, et le fichier original est copié dans `data/entries.json.v1-backup`.
+L’import valide les dates, noms, identifiants, compteurs et totaux avant toute modification. Après confirmation, il **remplace toutes les données locales**. Le fichier original sélectionné dans iCloud n’est pas modifié. Une révision est vérifiée dans la transaction : si un autre onglet a écrit entre-temps, l’import est annulé et doit être confirmé à nouveau. Un import valide peut également réparer un stockage local illisible lorsque sa révision est encore lisible.
 
-Pour sauvegarder les données, copier `data/entries.json` lorsque le serveur est arrêté, ou utiliser régulièrement le bouton **Exporter CSV** dans l’application.
+Les anciennes sauvegardes version 1 sont acceptées : leurs totaux deviennent des œufs **Non attribués** et les trois poules initiales sont créées. Les sauvegardes version 2 conservent les identifiants et l’historique des poules.
 
-Emplacement personnalisable :
-
-```bash
-DATA_FILE=/chemin/vers/mes-oeufs.json node server.js
-```
+**Faire des exports JSON réguliers.** Effacer les données du site, changer de navigateur ou utiliser un autre appareil ne transfère pas automatiquement les données.
 
 ## Tests
 
@@ -70,8 +66,10 @@ DATA_FILE=/chemin/vers/mes-oeufs.json node server.js
 node --test
 ```
 
-Les tests couvrent les calculs globaux et individuels, la validation, la persistance, les écritures concurrentes, la gestion des poules, la migration version 1, le CSV et le cycle complet de l’API.
+Les tests couvrent le modèle local, les opérations sur les poules et relevés, les migrations, les sauvegardes JSON, les conflits de révision entre onglets, la récupération d’un stockage corrompu, les statistiques, le CSV et les contrats HTML/GitHub Pages. L’ancien serveur Node et ses tests sont conservés pour référence, mais ne sont pas nécessaires à GitHub Pages.
 
-## Sécurité
+## Confidentialité et limites
 
-Cette version est prévue pour un **réseau local de confiance** : elle ne demande ni identifiant ni mot de passe. Toute personne capable d’atteindre le port du serveur sur le réseau peut consulter et modifier les relevés et les noms des poules. Ne pas exposer directement ce port sur Internet. Pour un usage sur un réseau partagé ou non fiable, ajouter au préalable une authentification et du HTTPS via un reverse proxy.
+Le code publié sur GitHub Pages est public, mais les relevés saisis restent dans le stockage local du navigateur et ne sont pas envoyés à GitHub. Toute personne ayant accès à l’appareil ou à son profil navigateur peut potentiellement lire ces données.
+
+IndexedDB peut être effacé par le nettoyage du navigateur ou par le système. Il ne constitue pas une sauvegarde. Pour une synchronisation automatique ou un usage partagé entre plusieurs appareils, il faudra ajouter ultérieurement un service cloud authentifié.

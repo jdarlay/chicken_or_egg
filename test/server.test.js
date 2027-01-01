@@ -45,7 +45,14 @@ test('sert la santé, le site et ses ressources sans exposer les données', asyn
   assert.match(html, /id="tab-hens"/);
   assert.equal(index.headers.get('x-content-type-options'), 'nosniff');
 
-  for (const resource of ['/app.js', '/stats.js', '/csv.js']) {
+  for (const resource of [
+    '/app.js',
+    '/stats.js',
+    '/csv.js',
+    '/validation.js',
+    '/local-model.js',
+    '/local-store.js',
+  ]) {
     const response = await fetch(`${baseUrl}${resource}`);
     assert.equal(response.status, 200);
     assert.match(response.headers.get('content-type'), /text\/javascript/);

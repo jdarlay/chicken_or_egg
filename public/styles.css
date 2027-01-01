@@ -1177,3 +1177,26 @@ h4 {
     padding: 14px;
   }
 }
+
+.history-heading {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.history-actions-global {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .history-actions-global {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .history-actions-global .button {
+    flex: 1 1 auto;
+  }
+}

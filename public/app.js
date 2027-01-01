@@ -1,5 +1,15 @@
 import { calculateYearStats, getAvailableYears } from './stats.js';
 import { createEntriesCsv } from './csv.js';
+import {
+  addHen as storeAddHen,
+  createBackup,
+  deleteEntry as storeDeleteEntry,
+  loadState as storeLoadState,
+  parseBackup,
+  replaceState as storeReplaceState,
+  saveEntry as storeSaveEntry,
+  updateHen as storeUpdateHen,
+} from './local-store.js';
 
 const MAX_EGGS = 100000;
 const byId = (id) => document.getElementById(id);
@@ -26,6 +36,9 @@ const elements = {
   historyList: byId('history-list'),
   historyEmpty: byId('history-empty'),
   exportButton: byId('export-button'),
+  exportJsonButton: byId('export-json-button'),
+  importJsonButton: byId('import-json-button'),
+  importJsonInput: byId('import-json-input'),
   henForm: byId('hen-form'),
   henName: byId('hen-name'),
   addHen: byId('add-hen-button'),
@@ -49,11 +62,14 @@ const state = {
   hens: [],
   henNameDrafts: new Map(),
   entries: [],
+  revision: 0,
+  storageReadable: false,
   selectedYear: Number(today.slice(0, 4)),
   formDirty: false,
   loadStatus: 'loading',
   saving: false,
   exporting: false,
+  importing: false,
 };
 
 const numberFormatter = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 });
@@ -76,6 +92,7 @@ const monthFormatter = new Intl.DateTimeFormat('fr-FR', {
 
 let toastTimer;
 let henFocusToRestore = null;
+let syncChannel = null;
 
 function localDateString(date = new Date()) {
   const year = date.getFullYear();
@@ -119,6 +136,56 @@ function setHenMessage(message = '', status = '') {
   setMessage(elements.henFormMessage, message, status);
 }
 
+function applyLocalState(data, { notify = false } = {}) {
+  state.hens = data.hens;
+  state.entries = data.entries;
+  state.revision = Number.isInteger(data.revision) ? data.revision : 0;
+  state.storageReadable = true;
+  if (notify) {
+    syncChannel?.postMessage({ revision: state.revision });
+  }
+}
+
+async function syncFromStorage() {
+  if (
+    state.loadStatus !== 'ready'
+    || state.saving
+    || state.importing
+    || state.formDirty
+  ) {
+    return;
+  }
+  try {
+    applyLocalState(await storeLoadState());
+    renderAll();
+  } catch (error) {
+    showToast(`Synchronisation impossible : ${error.message}`);
+  }
+}
+
+async function handleRevisionConflict(error) {
+  if (error?.name !== 'RevisionError') {
+    return false;
+  }
+
+  const message = 'Les données ont changé dans un autre onglet. Opération annulée : vérifiez les données affichées puis réessayez.';
+  try {
+    applyLocalState(await storeLoadState());
+    state.loadStatus = 'ready';
+    setConnection('online', 'Stockage local');
+    renderAll();
+  } catch (loadError) {
+    state.loadStatus = 'error';
+    state.revision = Number.isInteger(loadError.revision) ? loadError.revision : null;
+    state.storageReadable = false;
+    setConnection('offline', 'Stockage indisponible');
+  }
+  setFormMessage(message, 'error');
+  setHenMessage(message, 'error');
+  showToast(message);
+  return true;
+}
+
 function updateFormAvailability() {
   const ready = state.loadStatus === 'ready';
   const canEdit = ready && !state.saving;
@@ -144,24 +211,15 @@ function updateFormAvailability() {
     button.hidden = state.loadStatus !== 'error';
     button.disabled = state.loadStatus === 'loading';
   }
-  elements.exportButton.disabled = !ready || state.saving || state.exporting;
-}
-
-async function api(path, options = {}) {
-  const headers = {
-    ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-    ...options.headers,
-  };
-  const response = await fetch(path, { ...options, headers });
-  if (response.status === 204) {
-    return null;
-  }
-
-  const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new Error(data?.error || `Erreur du serveur (${response.status}).`);
-  }
-  return data;
+  const busy = state.saving || state.exporting || state.importing;
+  const exportDisabled = !ready || busy;
+  const importDisabled = state.loadStatus === 'loading'
+    || busy
+    || !Number.isInteger(state.revision);
+  elements.exportButton.disabled = exportDisabled;
+  elements.exportJsonButton.disabled = exportDisabled;
+  elements.importJsonButton.disabled = importDisabled;
+  elements.importJsonInput.disabled = importDisabled;
 }
 
 function selectedEntry() {
@@ -348,6 +406,9 @@ function renderHenManagement() {
 
 function renderYearOptions() {
   const years = getAvailableYears(state.entries, Number(today.slice(0, 4)));
+  if (!years.includes(state.selectedYear)) {
+    state.selectedYear = Number(today.slice(0, 4));
+  }
   const options = years.map((year) => {
     const option = document.createElement('option');
     option.value = String(year);
@@ -639,23 +700,24 @@ async function loadEntries() {
   setHenMessage('Chargement des poules…', 'pending');
 
   try {
-    const data = await api('/api/state');
-    if (!Array.isArray(data.hens) || !Array.isArray(data.entries)) {
-      throw new Error('La réponse du serveur est invalide.');
-    }
-    state.hens = data.hens;
-    state.entries = data.entries;
+    const data = await storeLoadState();
+    applyLocalState(data);
     state.loadStatus = 'ready';
-    setConnection('online', 'Serveur connecté');
+    setConnection('online', 'Stockage local');
     renderAll();
     setFormMessage();
     setHenMessage();
   } catch (error) {
     state.loadStatus = 'error';
-    setConnection('offline', 'Serveur injoignable');
+    state.revision = Number.isInteger(error.revision) ? error.revision : null;
+    state.storageReadable = false;
+    setConnection('offline', 'Stockage indisponible');
     elements.historySummary.textContent = 'Impossible de charger les relevés.';
-    setFormMessage(`${error.message} Réessayez avant de saisir : aucune donnée n’a été modifiée.`, 'error');
-    setHenMessage(`${error.message} Réessayez avant de modifier les poules.`, 'error');
+    const recovery = Number.isInteger(state.revision)
+      ? 'Vous pouvez réessayer ou importer une sauvegarde JSON pour restaurer les données.'
+      : 'Réessayez avant de saisir : aucune donnée n’a été modifiée.';
+    setFormMessage(`${error.message} ${recovery}`, 'error');
+    setHenMessage(`${error.message} ${recovery}`, 'error');
   } finally {
     elements.form.setAttribute('aria-busy', String(state.saving));
     elements.henForm.setAttribute('aria-busy', String(state.saving));
@@ -733,20 +795,17 @@ async function saveEntry(event) {
   setFormMessage('Enregistrement en cours…', 'pending');
 
   try {
-    const result = await api(`/api/entries/${encodeURIComponent(date)}`, {
-      method: 'PUT',
-      body: JSON.stringify({ counts, unassigned }),
-    });
-    state.entries = [
-      ...state.entries.filter((entry) => entry.date !== date),
-      result.entry,
-    ].sort((a, b) => a.date.localeCompare(b.date));
+    const result = await storeSaveEntry(date, counts, unassigned, state.revision);
     state.formDirty = false;
-    setConnection('online', 'Serveur connecté');
+    applyLocalState(result.state, { notify: true });
+    setConnection('online', 'Stockage local');
     renderAll();
     setFormMessage(`Relevé du ${fullDateFormatter.format(dateFromString(date))} enregistré.`, 'success');
-    showToast('Relevé enregistré sur l’ordinateur.');
+    showToast('Relevé enregistré sur cet appareil.');
   } catch (error) {
+    if (await handleRevisionConflict(error)) {
+      return;
+    }
     setFormMessage(error.message, 'error');
   } finally {
     setFormBusy(false);
@@ -783,15 +842,18 @@ async function deleteEntry(date) {
   setFormBusy(true, 'Suppression…');
   setFormMessage('Suppression en cours…', 'pending');
   try {
-    await api(`/api/entries/${encodeURIComponent(date)}`, { method: 'DELETE' });
-    state.entries = state.entries.filter((entry) => entry.date !== date);
+    const result = await storeDeleteEntry(date, state.revision);
     if (elements.date.value === date) {
       state.formDirty = false;
     }
+    applyLocalState(result.state, { notify: true });
     renderAll();
     setFormMessage(`Relevé du ${formattedDate} supprimé.`, 'success');
     showToast('Relevé supprimé.');
   } catch (error) {
+    if (await handleRevisionConflict(error)) {
+      return;
+    }
     setFormMessage(error.message, 'error');
     showToast(error.message);
   } finally {
@@ -812,16 +874,16 @@ async function addHen(event) {
   setFormBusy(true, 'Ajout…');
   setHenMessage('Ajout en cours…', 'pending');
   try {
-    const result = await api('/api/hens', {
-      method: 'POST',
-      body: JSON.stringify({ name: elements.henName.value }),
-    });
-    state.hens.push(result.hen);
+    const result = await storeAddHen(elements.henName.value, state.revision);
+    applyLocalState(result.state, { notify: true });
     elements.henName.value = '';
     renderAll();
     setHenMessage(`${result.hen.name} a été ajoutée.`, 'success');
     showToast('Poule ajoutée.');
   } catch (error) {
+    if (await handleRevisionConflict(error)) {
+      return;
+    }
     setHenMessage(error.message, 'error');
   } finally {
     setFormBusy(false);
@@ -847,16 +909,16 @@ async function renameHen(event) {
   setFormBusy(true, 'Renommage…');
   setHenMessage('Renommage en cours…', 'pending');
   try {
-    const result = await api(`/api/hens/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ name }),
-    });
+    const result = await storeUpdateHen(id, { name }, state.revision);
     state.henNameDrafts.delete(id);
-    state.hens = state.hens.map((hen) => hen.id === id ? result.hen : hen);
+    applyLocalState(result.state, { notify: true });
     renderAll();
     setHenMessage(`Le nom a été remplacé par ${result.hen.name}.`, 'success');
     showToast('Nom de la poule mis à jour.');
   } catch (error) {
+    if (await handleRevisionConflict(error)) {
+      return;
+    }
     setHenMessage(error.message, 'error');
   } finally {
     setFormBusy(false);
@@ -875,23 +937,36 @@ async function toggleHen(id) {
   setFormBusy(true, 'Modification…');
   setHenMessage('Modification en cours…', 'pending');
   try {
-    const result = await api(`/api/hens/${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ archived: !hen.archived }),
-    });
-    state.hens = state.hens.map((item) => item.id === id ? result.hen : item);
+    const result = await storeUpdateHen(id, { archived: !hen.archived }, state.revision);
+    applyLocalState(result.state, { notify: true });
     renderAll();
     setHenMessage(`${result.hen.name} est maintenant ${result.hen.archived ? 'archivée' : 'active'}.`, 'success');
     showToast(result.hen.archived ? 'Poule archivée, historique conservé.' : 'Poule réactivée.');
   } catch (error) {
+    if (await handleRevisionConflict(error)) {
+      return;
+    }
     setHenMessage(error.message, 'error');
   } finally {
     setFormBusy(false);
   }
 }
 
+function downloadFile(content, type, filename) {
+  const blob = new Blob([content], { type });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 async function exportCsv() {
-  if (state.loadStatus !== 'ready' || state.saving || state.exporting) {
+  if (state.loadStatus !== 'ready' || state.saving || state.exporting || state.importing) {
     return;
   }
 
@@ -899,22 +974,16 @@ async function exportCsv() {
   elements.exportButton.textContent = 'Export…';
   updateFormAvailability();
   try {
-    const data = await api('/api/state');
+    const data = await storeLoadState();
     if (data.entries.length === 0) {
       showToast('Aucun relevé à exporter.');
       return;
     }
-    const csv = createEntriesCsv(data.entries, data.hens);
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `oeufs-${localDateString()}.csv`;
-    link.hidden = true;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadFile(
+      createEntriesCsv(data.entries, data.hens),
+      'text/csv;charset=utf-8',
+      `oeufs-${localDateString()}.csv`,
+    );
     showToast('Export CSV préparé avec les données à jour.');
   } catch (error) {
     showToast(`Export impossible : ${error.message}`);
@@ -925,7 +994,109 @@ async function exportCsv() {
   }
 }
 
+async function exportJson() {
+  if (state.loadStatus !== 'ready' || state.saving || state.exporting || state.importing) {
+    return;
+  }
+
+  state.exporting = true;
+  elements.exportJsonButton.textContent = 'Export…';
+  updateFormAvailability();
+  try {
+    const data = await storeLoadState();
+    const backup = createBackup(data);
+    const filename = `mes-oeufs-${localDateString()}.json`;
+
+    if (typeof File !== 'undefined' && typeof navigator.canShare === 'function') {
+      const file = new File([backup], filename, { type: 'application/json' });
+      if (navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: 'Sauvegarde Mes œufs' });
+          showToast('Sauvegarde JSON partagée.');
+          return;
+        } catch (error) {
+          if (error.name === 'AbortError') {
+            showToast('Partage annulé.');
+            return;
+          }
+        }
+      }
+    }
+
+    downloadFile(backup, 'application/json;charset=utf-8', filename);
+    showToast('Sauvegarde JSON préparée.');
+  } catch (error) {
+    showToast(`Export impossible : ${error.message}`);
+  } finally {
+    state.exporting = false;
+    elements.exportJsonButton.textContent = 'Sauvegarde JSON';
+    updateFormAvailability();
+  }
+}
+
+async function importJsonFile(event) {
+  const input = event.target;
+  const file = input.files?.[0];
+  const canAttempt = state.loadStatus === 'ready' || state.loadStatus === 'error';
+  if (
+    !file
+    || !canAttempt
+    || !Number.isInteger(state.revision)
+    || state.saving
+    || state.exporting
+    || state.importing
+  ) {
+    input.value = '';
+    return;
+  }
+
+  state.importing = true;
+  elements.importJsonButton.textContent = 'Import…';
+  setFormBusy(true, 'Import…');
+  updateFormAvailability();
+
+  try {
+    const imported = parseBackup(await file.text());
+    const currentData = state.storageReadable
+      ? `${state.hens.length} poules et ${state.entries.length} relevés`
+      : 'un stockage local illisible';
+    const confirmed = window.confirm(
+      `Importer « ${file.name} » remplacera ${currentData}. Le fichier original ne sera pas modifié. Continuer ?`,
+    );
+    if (!confirmed) {
+      showToast('Import annulé.');
+      return;
+    }
+
+    const data = await storeReplaceState(imported, state.revision);
+    state.formDirty = false;
+    state.henNameDrafts.clear();
+    applyLocalState(data, { notify: true });
+    state.loadStatus = 'ready';
+    setConnection('online', 'Stockage local');
+    renderAll();
+    setFormMessage(`Import de ${file.name} terminé. Pensez à exporter une nouvelle sauvegarde.`, 'success');
+    showToast('Sauvegarde importée sur cet appareil.');
+  } catch (error) {
+    if (await handleRevisionConflict(error)) {
+      return;
+    }
+    setFormMessage(`Import impossible : ${error.message}`, 'error');
+    showToast(`Import impossible : ${error.message}`);
+  } finally {
+    state.importing = false;
+    setFormBusy(false);
+    elements.importJsonButton.textContent = 'Importer JSON';
+    input.value = '';
+    updateFormAvailability();
+  }
+}
+
 async function init() {
+  if (typeof BroadcastChannel !== 'undefined') {
+    syncChannel = new BroadcastChannel('mes-oeufs-sync');
+    syncChannel.addEventListener('message', syncFromStorage);
+  }
   for (const button of elements.retryButtons) {
     button.addEventListener('click', () => loadEntries());
   }
@@ -1008,6 +1179,9 @@ async function init() {
     renderStats();
   });
   elements.exportButton.addEventListener('click', exportCsv);
+  elements.exportJsonButton.addEventListener('click', exportJson);
+  elements.importJsonButton.addEventListener('click', () => elements.importJsonInput.click());
+  elements.importJsonInput.addEventListener('change', importJsonFile);
   elements.historyList.addEventListener('click', (event) => {
     const button = event.target.closest?.('button[data-action]');
     if (!button) {
@@ -1020,10 +1194,14 @@ async function init() {
     }
   });
 
-  window.addEventListener('focus', refreshToday);
+  window.addEventListener('focus', () => {
+    refreshToday();
+    syncFromStorage();
+  });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       refreshToday();
+      syncFromStorage();
     }
   });
   scheduleDateRefresh();
@@ -1032,7 +1210,9 @@ async function init() {
 
 init().catch((error) => {
   state.loadStatus = 'error';
-  setConnection('offline', 'Erreur');
+  state.revision = Number.isInteger(error.revision) ? error.revision : null;
+  state.storageReadable = false;
+  setConnection('offline', 'Stockage indisponible');
   setFormMessage(`Impossible d’initialiser l’application : ${error.message}`, 'error');
   setHenMessage(`Impossible d’initialiser l’application : ${error.message}`, 'error');
   updateFormAvailability();

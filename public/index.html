@@ -6,10 +6,10 @@
     <meta name="theme-color" content="#214d3b">
     <meta name="description" content="Le carnet local de la ponte de vos poules.">
     <title>Mes œufs — Le carnet du poulailler</title>
-    <link rel="manifest" href="/manifest.webmanifest">
-    <link rel="icon" href="/icon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="/styles.css">
-    <script type="module" src="/app.js"></script>
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" href="./icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./app.js"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Aller au contenu</a>
@@ -17,13 +17,13 @@
     <header class="site-header">
       <div class="header-inner">
         <div class="brand">
-          <img src="/icon.svg" alt="" width="52" height="52">
+          <img src="./icon.svg" alt="" width="52" height="52">
           <div>
             <p class="eyebrow">Le carnet du poulailler</p>
             <h1>Mes œufs</h1>
           </div>
         </div>
-        <span id="connection-status" class="status-badge" data-state="loading" role="status">Connexion…</span>
+        <span id="connection-status" class="status-badge" data-state="loading" role="status">Stockage…</span>
       </div>
     </header>
 
@@ -92,7 +92,12 @@
             <p class="eyebrow">Votre historique</p>
             <h2>Relevés enregistrés</h2>
           </div>
-          <button id="export-button" class="button button-small button-secondary" type="button" disabled>Exporter CSV</button>
+          <div class="history-actions-global">
+            <button id="export-button" class="button button-small button-secondary" type="button" disabled>Exporter CSV</button>
+            <button id="export-json-button" class="button button-small button-secondary" type="button" disabled>Sauvegarde JSON</button>
+            <button id="import-json-button" class="button button-small button-secondary" type="button" disabled>Importer JSON</button>
+            <input id="import-json-input" type="file" accept="application/json,.json" hidden disabled>
+          </div>
         </div>
 
         <div class="card history-card">
@@ -187,8 +192,8 @@
     </main>
 
     <footer class="site-footer">
-      <p>🔒 Données enregistrées uniquement sur cet ordinateur.</p>
-      <p>L’ordinateur et ce serveur doivent rester allumés pour y accéder.</p>
+      <p>🔒 Données enregistrées uniquement sur cet appareil.</p>
+      <p>Pensez à exporter régulièrement une sauvegarde JSON.</p>
     </footer>
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

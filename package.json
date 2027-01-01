@@ -2,10 +2,10 @@
   "name": "chicken-or-egg",
   "version": "1.0.0",
   "private": true,
-  "description": "Carnet local et mobile des œufs ramassés au jardin",
+  "description": "Carnet mobile des œufs, hébergé sur GitHub Pages avec stockage IndexedDB",
   "type": "module",
   "scripts": {
-    "start": "node server.js",
+    "start": "python3 -m http.server 3000 --directory public",
     "test": "node --test"
   },
   "engines": {

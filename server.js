@@ -17,6 +17,9 @@ const STATIC_FILES = new Map([
   ['/app.js', ['app.js', 'text/javascript; charset=utf-8']],
   ['/stats.js', ['stats.js', 'text/javascript; charset=utf-8']],
   ['/csv.js', ['csv.js', 'text/javascript; charset=utf-8']],
+  ['/validation.js', ['validation.js', 'text/javascript; charset=utf-8']],
+  ['/local-model.js', ['local-model.js', 'text/javascript; charset=utf-8']],
+  ['/local-store.js', ['local-store.js', 'text/javascript; charset=utf-8']],
   ['/manifest.webmanifest', ['manifest.webmanifest', 'application/manifest+json; charset=utf-8']],
   ['/icon.svg', ['icon.svg', 'image/svg+xml']],
 ]);
