@@ -1,0 +1,6 @@
+data/entries.json
+data/entries.json.tmp
+data/entries.json.v1-backup
+*.log
+node_modules/
+.DS_Store
